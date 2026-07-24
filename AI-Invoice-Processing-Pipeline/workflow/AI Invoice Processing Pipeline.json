@@ -1,0 +1,1063 @@
+{
+  "name": "AI Invoice Processing Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "636b2545-e030-4f11-a388-dde311bb66f5",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -144,
+        0
+      ],
+      "id": "0d7aa508-feaa-4cfb-96e6-bc24360cdd28",
+      "name": "Webhook",
+      "webhookId": "636b2545-e030-4f11-a388-dde311bb66f5"
+    },
+    {
+      "parameters": {
+        "resource": "document",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3.1-flash-lite",
+          "mode": "list",
+          "cachedResultName": "models/gemini-3.1-flash-lite"
+        },
+        "text": "Extrae únicamente estos campos del documento.\n\nDevuelve SOLO un JSON válido.\n\n{\n  \"id_documento\": \"\",\n  \"total\": \"\",\n  \"fecha\": \"\"\n}",
+        "inputType": "binary",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "96691386-ee2b-43f0-9cf4-f0ed64cd7496",
+      "name": "Analyze document",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "OWnDoAa4TyerbqRu",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        3120,
+        32
+      ],
+      "id": "edaa5550-7567-4ced-849a-5bd0b4f090bf",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "810e232f-86e2-4080-91e9-be497aab7a80",
+              "name": "error",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "5c39e471-5a8f-41b1-aca2-221942db6c34",
+              "name": "codigo",
+              "value": "INVALID_INPUT",
+              "type": "string"
+            },
+            {
+              "id": "607c925c-b4ae-476a-91b9-50bd7d4318d0",
+              "name": "mensaje",
+              "value": "El payload no contiene un archivo Base64 válido",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        384,
+        208
+      ],
+      "id": "eec30586-b396-4c4a-b15d-b1504af8a6a6",
+      "name": "Preparar error de entrada"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        592,
+        208
+      ],
+      "id": "03265c4c-9d8b-4c4b-9569-7eab42e21d18",
+      "name": "Respuesta error de entrada"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nreturn items.map((item) => {\n  const uuid = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(\n    /[xy]/g,\n    (char) => {\n      const random = Math.floor(Math.random() * 16);\n      const value = char === 'x'\n        ? random\n        : (random & 0x3) | 0x8;\n\n      return value.toString(16);\n    }\n  );\n\n  return {\n    json: {\n      ...item.json,\n      transaction_id: uuid,\n      started_at: new Date().toISOString(),\n      workflow_version: '1.0.0',\n      execution_status: 'STARTED'\n    },\n    binary: item.binary\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "id": "21b514ae-8354-460b-84ba-5d68209321a2",
+      "name": "Crear contexto de ejecución"
+    },
+    {
+      "parameters": {
+        "operation": "toBinary",
+        "sourceProperty": "body.archivo_base64",
+        "options": {
+          "fileName": "factura.pdf",
+          "mimeType": "application/pdf"
+        }
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        688,
+        0
+      ],
+      "id": "5d84b38b-bfeb-46b0-b4c8-22625a7dfcfa",
+      "name": "Convert to File"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        208
+      ],
+      "id": "3b1b3463-0989-40de-a6da-901c49a7959b",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "OWnDoAa4TyerbqRu",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nreturn items.map((item) => {\n  try {\n    const parsed = JSON.parse(item.json.output);\n\n    return {\n      json: {\n        ...item.json,\n        ...parsed,\n      },\n    };\n  } catch (error) {\n    return {\n      json: {\n        ...item.json,\n        parser_error: true,\n        parser_message: error.message,\n        documento_valido: false,\n        confianza: 0,\n        errores: ['La respuesta del Agente Analista no era JSON válido'],\n        resumen: 'No se pudo interpretar la respuesta del agente',\n      },\n    };\n  }\n});;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1664,
+        0
+      ],
+      "id": "ebf607af-3cce-4b1b-ac05-c3978a5c5ddc",
+      "name": "Parsear respuesta Analista"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        1856,
+        208
+      ],
+      "id": "e1a6c12e-d8d1-44cf-9450-55adf7b5be6c",
+      "name": "Google Gemini Chat Model1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "OWnDoAa4TyerbqRu",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nreturn items.map((item) => {\n  try {\n    const parsed = JSON.parse(item.json.output);\n\n    return {\n      json: {\n        ...item.json,\n        ...parsed,\n      },\n    };\n  } catch (error) {\n    return {\n      json: {\n        ...item.json,\n        parser_error: true,\n        parser_message: error.message,\n        documento_valido: false,\n        confianza: 0,\n        errores: ['La respuesta del Agente Analista no era JSON válido'],\n        resumen: 'No se pudo interpretar la respuesta del agente',\n      },\n    };\n  }\n});;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2080,
+        0
+      ],
+      "id": "f34b384f-727c-4d0e-acb5-d29cb0689823",
+      "name": "Parsear respuesta Decisor"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c904f122-4a30-4c7b-9394-46b41c3555d5",
+              "name": "status",
+              "value": "APPROVED",
+              "type": "string"
+            },
+            {
+              "id": "c023d471-795b-4005-87dc-b6fe25a63f85",
+              "name": "transaction_id",
+              "value": "={{ $('Crear contexto de ejecución').item.json.transaction_id }}",
+              "type": "string"
+            },
+            {
+              "id": "b0e19d7c-4849-4c03-92f6-ee576a92cab4",
+              "name": "document_id",
+              "value": "={{ $('Sanitize Data').item.json.id_documento }}",
+              "type": "string"
+            },
+            {
+              "id": "63b9b23f-da9e-4d57-a7b5-12aad30afa67",
+              "name": "date",
+              "value": "={{ $('Sanitize Data').item.json.fecha }}",
+              "type": "string"
+            },
+            {
+              "id": "0663811a-a890-4e1b-a591-b8ad18f7d0fd",
+              "name": "amount",
+              "value": "={{ $('Sanitize Data').item.json.total }}",
+              "type": "number"
+            },
+            {
+              "id": "dff2d1bc-0eea-4938-883a-5d4523261a0f",
+              "name": "confidence",
+              "value": "={{ $('Parsear respuesta Analista').item.json.confianza }}",
+              "type": "number"
+            },
+            {
+              "id": "2e64376e-a3b3-4102-93d9-ec503522b911",
+              "name": "summary",
+              "value": "={{ $('Parsear respuesta Analista').item.json.resumen }}",
+              "type": "string"
+            },
+            {
+              "id": "970f3cf9-9caf-465e-a3b2-0ba2edab2f74",
+              "name": "decision_reason",
+              "value": "={{ $('Parsear respuesta Decisor').item.json.motivo }}",
+              "type": "string"
+            },
+            {
+              "id": "022a20cb-1564-4065-b440-89b60e965c77",
+              "name": "requires_review",
+              "value": "={{ $('Parsear respuesta Decisor').item.json.requiere_revision }}",
+              "type": "boolean"
+            },
+            {
+              "id": "93bb564c-be20-47ad-8680-2138d03945bf",
+              "name": "processed_at",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2832,
+        -112
+      ],
+      "id": "5234f5b8-5421-44cd-a7b4-157ae285efd3",
+      "name": "Preparar Respuesta Aprobada"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c904f122-4a30-4c7b-9394-46b41c3555d5",
+              "name": "status",
+              "value": "REVIEW_REQUIRED",
+              "type": "string"
+            },
+            {
+              "id": "c023d471-795b-4005-87dc-b6fe25a63f85",
+              "name": "transaction_id",
+              "value": "={{ $('Crear contexto de ejecución').item.json.transaction_id }}",
+              "type": "string"
+            },
+            {
+              "id": "b0e19d7c-4849-4c03-92f6-ee576a92cab4",
+              "name": "document_id",
+              "value": "={{ $('Sanitize Data').item.json.id_documento }}",
+              "type": "string"
+            },
+            {
+              "id": "63b9b23f-da9e-4d57-a7b5-12aad30afa67",
+              "name": "date",
+              "value": "={{ $('Sanitize Data').item.json.fecha }}",
+              "type": "string"
+            },
+            {
+              "id": "0663811a-a890-4e1b-a591-b8ad18f7d0fd",
+              "name": "amount",
+              "value": "={{ $('Sanitize Data').item.json.total }}",
+              "type": "number"
+            },
+            {
+              "id": "dff2d1bc-0eea-4938-883a-5d4523261a0f",
+              "name": "confidence",
+              "value": "={{ $('Parsear respuesta Analista').item.json.confianza }}",
+              "type": "number"
+            },
+            {
+              "id": "2e64376e-a3b3-4102-93d9-ec503522b911",
+              "name": "summary",
+              "value": "={{ $('Parsear respuesta Analista').item.json.resumen }}",
+              "type": "string"
+            },
+            {
+              "id": "970f3cf9-9caf-465e-a3b2-0ba2edab2f74",
+              "name": "decision_reason",
+              "value": "={{ $('Parsear respuesta Decisor').item.json.motivo }}",
+              "type": "string"
+            },
+            {
+              "id": "022a20cb-1564-4065-b440-89b60e965c77",
+              "name": "requires_review",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "93bb564c-be20-47ad-8680-2138d03945bf",
+              "name": "processed_at",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2832,
+        32
+      ],
+      "id": "984cc899-26cb-4a47-b914-f04ecdfa86f7",
+      "name": "Preparar Respuesta Revisión"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3016709c-0734-4cd8-925e-630bfdb0dc19",
+              "name": "status",
+              "value": "REJECTED",
+              "type": "string"
+            },
+            {
+              "id": "91d452aa-dc81-4735-99e0-e702d6772f12",
+              "name": "processed_at",
+              "value": "={{ $now }}",
+              "type": "string"
+            },
+            {
+              "id": "6290f96e-fdc4-4642-a7b2-31269d944250",
+              "name": "requires_review",
+              "value": false,
+              "type": "boolean"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2832,
+        208
+      ],
+      "id": "7bb4db8b-2525-490f-b3f7-902d3046e864",
+      "name": "Preparar Respuesta Rechazada"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7e832576-265b-49e5-84bb-17159c61d375",
+              "name": "archivo_valido",
+              "value": "={{ typeof $json.body?.archivo_base64 === 'string' && $json.body.archivo_base64.trim().length > 0 }}",
+              "type": "boolean"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        64,
+        0
+      ],
+      "id": "93acc95b-307f-4d31-aa8a-af44668fe3a8",
+      "name": "Prepare Input"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\n\n// Obtener el texto que devolvió Gemini\nconst rawText = input?.content?.parts?.[0]?.text;\n\nif (!rawText) {\n  return [\n    {\n      json: {\n        id_documento: null,\n        total: null,\n        fecha: null,\n        error: \"Gemini no devolvió contenido de texto\"\n      }\n    }\n  ];\n}\n\n// Quitar los bloques ```json ... ```\nconst cleanText = rawText\n  .replace(/```json/gi, \"\")\n  .replace(/```/g, \"\")\n  .trim();\n\nlet extracted;\n\ntry {\n  extracted = JSON.parse(cleanText);\n} catch (error) {\n  return [\n    {\n      json: {\n        id_documento: null,\n        total: null,\n        fecha: null,\n        error: \"La respuesta de Gemini no contiene un JSON válido\"\n      }\n    }\n  ];\n}\n\n// Normalizar el ID\nconst idDocumento =\n  extracted.id_documento !== null &&\n  extracted.id_documento !== undefined\n    ? String(extracted.id_documento).trim()\n    : null;\n\n// Normalizar el total:\n// \"60.000,00\" -> 60000.00\n// \"$ 60.000,00\" -> 60000.00\nlet totalNormalizado = null;\n\nif (\n  extracted.total !== null &&\n  extracted.total !== undefined &&\n  extracted.total !== \"\"\n) {\n  const totalTexto = String(extracted.total)\n    .replace(/[^\\d,.-]/g, \"\")\n    .trim();\n\n  let numeroTexto;\n\n  if (totalTexto.includes(\",\") && totalTexto.includes(\".\")) {\n    // Formato argentino: 60.000,00\n    numeroTexto = totalTexto\n      .replace(/\\./g, \"\")\n      .replace(\",\", \".\");\n  } else if (totalTexto.includes(\",\")) {\n    // Formato: 60000,00\n    numeroTexto = totalTexto.replace(\",\", \".\");\n  } else {\n    // Formato: 60000.00 o 60000\n    numeroTexto = totalTexto;\n  }\n\n  const numero = Number(numeroTexto);\n\n  if (Number.isFinite(numero)) {\n    totalNormalizado = numero;\n  }\n}\n\n// Normalizar la fecha:\n// \"22/07/2026\" -> \"2026-07-22\"\n// Si ya viene como YYYY-MM-DD, la conserva\nlet fechaNormalizada = null;\n\nif (\n  extracted.fecha !== null &&\n  extracted.fecha !== undefined &&\n  extracted.fecha !== \"\"\n) {\n  const fechaTexto = String(extracted.fecha).trim();\n\n  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(fechaTexto)) {\n    fechaNormalizada = fechaTexto;\n  } else {\n    const match = fechaTexto.match(\n      /^(\\d{1,2})[\\/.-](\\d{1,2})[\\/.-](\\d{4})$/\n    );\n\n    if (match) {\n      const [, dia, mes, anio] = match;\n\n      fechaNormalizada =\n        `${anio}-${mes.padStart(2, \"0\")}-${dia.padStart(2, \"0\")}`;\n    }\n  }\n}\n\nreturn [\n  {\n    json: {\n      id_documento: idDocumento,\n      total: totalNormalizado,\n      fecha: fechaNormalizada\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1104,
+        0
+      ],
+      "id": "0ba021a4-425a-4a9e-8140-440e5f5aa419",
+      "name": "Parse OCR Response"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5d2d3b50-7f7c-4f0c-bc39-740a2ec0e265",
+              "name": "transaction_id",
+              "value": "={{ $('Crear contexto de ejecución').item.json.transaction_id }}",
+              "type": "string"
+            },
+            {
+              "id": "77b11494-e188-4011-baab-60232b1c7082",
+              "name": "started_at",
+              "value": "={{ $('Crear contexto de ejecución').item.json.started_at }}",
+              "type": "string"
+            },
+            {
+              "id": "67888f7f-8cf2-4cef-b9ca-1e5bc30e2e98",
+              "name": "id_documento",
+              "value": "={{ $json.id_documento }}",
+              "type": "string"
+            },
+            {
+              "id": "523f7161-da4d-4ccb-9e29-366b7f09e385",
+              "name": "total",
+              "value": "={{ $json.total }}",
+              "type": "number"
+            },
+            {
+              "id": "99b90da3-47ce-43a9-bd88-73040c80c444",
+              "name": "fecha",
+              "value": "={{ $json.fecha }}",
+              "type": "string"
+            },
+            {
+              "id": "6de2e769-2cfa-4a6e-b591-4a1a62245845",
+              "name": "pii_sanitized",
+              "value": true,
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1264,
+        0
+      ],
+      "id": "d6e34b11-ca4a-47a6-bbe4-9b7915cb36f3",
+      "name": "Sanitize Data"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Analiza la siguiente factura extraída mediante OCR.\n\nTransaction ID:\n{{ $json.transaction_id }}\n\nDatos extraídos:\n\nNúmero:\n{{ $json.id_documento }}\n\nFecha:\n{{ $json.fecha }}\n\nTotal:\n{{ $json.total }}\n\nLa información ya fue sanitizada y no contiene datos personales.\n\nVerifica si la factura es consistente.",
+        "options": {
+          "systemMessage": "Eres un Analista de Facturas para una empresa.\n\nTu función es validar la información extraída mediante OCR.\n\nReglas:\n\n- Nunca inventes información.\n- Analiza únicamente los datos recibidos.\n- Verifica que exista un número de documento.\n- Verifica que exista una fecha.\n- Verifica que exista un total.\n- Verifica que el total sea un número mayor que cero.\n- Si detectas inconsistencias, indícalas.\n- Si falta información, repórtala.\n- Responde únicamente en formato JSON.\n- No agregues explicaciones fuera del JSON.\n\nLa respuesta debe tener exactamente esta estructura:\n\n{\n  \"documento_valido\": true,\n  \"confianza\": 0.98,\n  \"errores\": [],\n  \"resumen\": \"Factura válida\"\n}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1408,
+        0
+      ],
+      "id": "5f1736d4-d60d-4f27-8f6b-62c7c6dfa685",
+      "name": "Invoice Analyst Agent"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Eres un Quality Supervisor especializado en validación documental.\n\nRecibirás el análisis realizado por otro agente.\n\nAnálisis recibido:\n\nDocumento válido: {{ $json.documento_valido }}\nConfianza: {{ $json.confianza }}\nErrores: {{ JSON.stringify($json.errores) }}\nResumen: {{ $json.resumen }}\n\nReglas:\n\n- Si documento_valido es true y confianza >= 0.95 → APROBAR.\n- Si documento_valido es true y confianza >= 0.80 pero < 0.95 → REVISION_MANUAL.\n- Si documento_valido es false → RECHAZAR.\n\nDebes responder únicamente con un JSON:\n\n{\n  \"decision\": \"APROBAR | REVISION_MANUAL | RECHAZAR\",\n  \"motivo\": \"...\",\n  \"requiere_revision\": true/false\n}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "Eres un supervisor documental.\n\nNo analices nuevamente la factura.\n\nNo inventes datos.\n\nÚnicamente toma una decisión utilizando la información entregada por el Agente Analista.\n\nResponde exclusivamente en JSON válido."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1824,
+        0
+      ],
+      "id": "82e2f011-69fd-4ff8-8548-f678dcc48390",
+      "name": "Quality Supervisor Agent"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "APROBAR",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "f7fb3f83-90a9-4c2a-ba8b-d1c9971c4a0d"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "02bfd52d-4db4-48ae-a6a0-978b0831cd46",
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "REVISION_MANUAL",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "f865e6b1-c2d5-4b24-8bb3-e51a0ec56375",
+                    "leftValue": "={{ $json.decision }}",
+                    "rightValue": "RECHAZAR",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        2480,
+        -16
+      ],
+      "id": "761750f7-f13b-4280-92fa-a6dfcf44ef13",
+      "name": "Decision Router"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "443f232e-ebd9-4bd7-b05d-e7a22906e90d",
+              "leftValue": "={{ $json.archivo_valido }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        272,
+        0
+      ],
+      "id": "fb7bb023-3038-4c8a-b65e-7c802cc56c9e",
+      "name": "Validate Input"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "13Qi0sfXw4gVzK-cBMkL3Qg3iG72ZhWA8faQnjOYpjLY",
+          "mode": "list",
+          "cachedResultName": "AI Invoice Observability",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/13Qi0sfXw4gVzK-cBMkL3Qg3iG72ZhWA8faQnjOYpjLY/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Hoja 1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/13Qi0sfXw4gVzK-cBMkL3Qg3iG72ZhWA8faQnjOYpjLY/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $now.toISO() }}",
+            "transaction_id": "={{ $('Crear contexto de ejecución').item.json.transaction_id }}",
+            "workflow_name": "AI Invoice Processing Pipeline",
+            "agent_name": "Quality Supervisor Agent",
+            "status": "SUCCESS",
+            "duration_ms": "0",
+            "input_tokens": "0",
+            "output_tokens": "0",
+            "estimated_cost_usd": "0",
+            "confidence": "={{ $('Parsear respuesta Analista').item.json.confianza }}",
+            "decision": "={{ $json.decision }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "transaction_id",
+              "displayName": "transaction_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow_name",
+              "displayName": "workflow_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "agent_name",
+              "displayName": "agent_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "duration_ms",
+              "displayName": "duration_ms",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "input_tokens",
+              "displayName": "input_tokens",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "output_tokens",
+              "displayName": "output_tokens",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "estimated_cost_usd",
+              "displayName": "estimated_cost_usd",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "confidence",
+              "displayName": "confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decision",
+              "displayName": "decision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2256,
+        0
+      ],
+      "id": "56de938e-69f2-4017-85e8-decb248d2f55",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "55mwEmFsKNEQvucY",
+          "name": "Google Sheets account 2"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Prepare Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze document": {
+      "main": [
+        [
+          {
+            "node": "Parse OCR Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar error de entrada": {
+      "main": [
+        [
+          {
+            "node": "Respuesta error de entrada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crear contexto de ejecución": {
+      "main": [
+        [
+          {
+            "node": "Convert to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to File": {
+      "main": [
+        [
+          {
+            "node": "Analyze document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Invoice Analyst Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parsear respuesta Analista": {
+      "main": [
+        [
+          {
+            "node": "Quality Supervisor Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Quality Supervisor Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parsear respuesta Decisor": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Respuesta Aprobada": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Respuesta Revisión": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Respuesta Rechazada": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Input": {
+      "main": [
+        [
+          {
+            "node": "Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse OCR Response": {
+      "main": [
+        [
+          {
+            "node": "Sanitize Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sanitize Data": {
+      "main": [
+        [
+          {
+            "node": "Invoice Analyst Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoice Analyst Agent": {
+      "main": [
+        [
+          {
+            "node": "Parsear respuesta Analista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quality Supervisor Agent": {
+      "main": [
+        [
+          {
+            "node": "Parsear respuesta Decisor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decision Router": {
+      "main": [
+        [
+          {
+            "node": "Preparar Respuesta Aprobada",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preparar Respuesta Revisión",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preparar Respuesta Rechazada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Input": {
+      "main": [
+        [
+          {
+            "node": "Crear contexto de ejecución",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preparar error de entrada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Decision Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "1de1dfff-d27a-421f-8321-66cf7bc275c8",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "9229a67e132f9c7db008a5169ee5e47aadfd6c6c7573f03d309ff1f79f0b7045"
+  },
+  "nodeGroups": [],
+  "id": "tIZtSYU9jUUSMlh6",
+  "tags": []
+}
